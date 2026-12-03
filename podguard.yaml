@@ -1,0 +1,58 @@
+# ==================== ServiceAccount ====================
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: podguard-sa
+  namespace: gvam
+---
+# ==================== ClusterRole（最小权限：只能 list/get pods）====================
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: podguard-role
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list"]
+---
+# ==================== ClusterRoleBinding ====================
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: podguard-binding
+subjects:
+- kind: ServiceAccount
+  name: podguard-sa
+  namespace: gvam
+roleRef:
+  kind: ClusterRole
+  name: podguard-role
+  apiGroup: rbac.authorization.k8s.io
+---
+# ==================== CronJob（每 5 分钟巡检一次）====================
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: podguard
+  namespace: gvam
+spec:
+  schedule: "*/5 * * * *"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: podguard-sa
+          restartPolicy: OnFailure
+          containers:
+          - name: podguard
+            image: podguard:v1
+            imagePullPolicy: Never
+            env:
+            - name: NAMESPACE
+              value: ""
+            - name: RESTART_THRESHOLD
+              value: "3"
+            - name: FEISHU_WEBHOOK
+              value: ""
